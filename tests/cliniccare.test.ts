@@ -529,4 +529,102 @@ describe('ClinicCare Acceptance & Integration Test Matrix (TC-01..TC-18)', () =>
     assert.ok(staffLogin.data.token);
     assert.equal(staffLogin.data.user.role, 'receptionist');
   });
+
+  it('TC-22: Staff registration with invite code creates active doctor profile and allows immediate login', async () => {
+    const inviteSecret = 'ClinicInvite#2026';
+    const invitedApp = createClinicCareApp({
+      dbPath: ':memory:',
+      adminInitialPasscode: setupSecret,
+      staffInviteCode: inviteSecret,
+      seedDemoData: true,
+    });
+    let invitedServer: http.Server;
+    let invitedUrl = '';
+    await new Promise<void>((resolve) => {
+      invitedServer = invitedApp.app.listen(0, '127.0.0.1', () => {
+        const addr = invitedServer.address();
+        if (addr && typeof addr === 'object') {
+          invitedUrl = `http://127.0.0.1:${addr.port}`;
+        }
+        resolve();
+      });
+    });
+
+    try {
+      const badCode = await apiReq(invitedUrl, 'POST', '/api/auth/register-staff', undefined, {
+        username: 'dr.wrongcode',
+        fullName: 'Wrong Code Doctor',
+        role: 'doctor',
+        createDoctorProfile: true,
+        specialty: 'Cardiology',
+        inviteCode: 'WRONG-CODE',
+        password: setupSecret,
+      });
+      assert.equal(badCode.status, 403);
+
+      const goodReg = await apiReq(invitedUrl, 'POST', '/api/auth/register-staff', undefined, {
+        username: 'dr.ayesha.new',
+        fullName: 'Ayesha Malik',
+        role: 'doctor',
+        createDoctorProfile: true,
+        specialty: 'Cardiology',
+        inviteCode: inviteSecret,
+        password: setupSecret,
+      });
+      assert.equal(goodReg.status, 201);
+      assert.equal(goodReg.data.requiresApproval, false);
+      assert.equal(goodReg.data.user.isActive, true);
+      assert.ok(goodReg.data.user.doctorId > 0);
+
+      const docLogin = await apiReq(invitedUrl, 'POST', '/api/auth/login', undefined, {
+        username: 'dr.ayesha.new',
+        password: setupSecret,
+        portal: 'staff',
+      });
+      assert.equal(docLogin.status, 200);
+      assert.equal(docLogin.data.user.role, 'doctor');
+
+      const docSchedule = await apiReq(
+        invitedUrl,
+        'GET',
+        `/api/doctors/${goodReg.data.user.doctorId}/schedule`,
+        docLogin.data.token,
+      );
+      assert.equal(docSchedule.status, 200);
+      assert.equal(docSchedule.data.doctor.name, 'Dr. Ayesha Malik');
+      assert.equal(docSchedule.data.doctor.specialty, 'Cardiology');
+      assert.ok(docSchedule.data.availability.length >= 5);
+
+      const rotatedApp = createClinicCareApp({
+        dbPath: ':memory:',
+        adminInitialPasscode: setupSecret,
+        seedDemoData: true,
+      });
+      // Simulate admin account originally created with an older password
+      const { hashPassword } = await import('../server/security/crypto.ts');
+      rotatedApp.db
+        .prepare("UPDATE users SET password_hash = ? WHERE username = 'admin'")
+        .run(hashPassword('OldPass123!'));
+      const rotatedSvc = await new Promise<http.Server>((resolve) => {
+        const s = rotatedApp.app.listen(0, '127.0.0.1', () => resolve(s));
+      });
+      try {
+        const addr = rotatedSvc.address();
+        const rotatedUrl = addr && typeof addr === 'object' ? `http://127.0.0.1:${addr.port}` : '';
+        const envAdminLogin = await apiReq(rotatedUrl, 'POST', '/api/auth/login', undefined, {
+          username: 'admin',
+          password: setupSecret,
+          portal: 'staff',
+        });
+        assert.equal(envAdminLogin.status, 200);
+        assert.equal(envAdminLogin.data.user.role, 'admin');
+      } finally {
+        await new Promise<void>((resolve) => rotatedSvc.close(() => resolve()));
+        rotatedApp.db.close();
+      }
+    } finally {
+      await new Promise<void>((resolve) => invitedServer.close(() => resolve()));
+      invitedApp.db.close();
+    }
+  });
 });

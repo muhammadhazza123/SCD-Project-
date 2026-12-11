@@ -31,7 +31,13 @@ export function createClinicCareApp(overrides: Partial<AppConfig> & { seedDemoDa
     seedDemoData: overrides.seedDemoData,
   });
 
-  const authService = new AuthService(db, config.sessionSecret, config.sessionTtlMs);
+  const authService = new AuthService(
+    db,
+    config.sessionSecret,
+    config.sessionTtlMs,
+    config.staffInviteCode,
+    config.adminInitialPasscode,
+  );
   const patientService = new PatientService(db);
   const doctorService = new DoctorService(db);
   const appointmentService = new AppointmentService(db);

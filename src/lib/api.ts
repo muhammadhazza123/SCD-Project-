@@ -107,10 +107,13 @@ export const api = {
     username: string;
     fullName: string;
     role: 'receptionist' | 'doctor';
-    doctorId?: number | null;
+    doctorId?: number | 'new' | null;
+    createDoctorProfile?: boolean;
+    specialty?: string;
+    inviteCode?: string;
     password: string;
   }) =>
-    request<{ ok: true; user: UserDTO; requiresApproval: true }>('/api/auth/register-staff', {
+    request<{ ok: true; user: UserDTO; requiresApproval: boolean }>('/api/auth/register-staff', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { runInTransaction, seedInitialStaffAccounts, type SqliteDB } from '../db/database.ts';
 import {
   AppError,
@@ -30,6 +31,12 @@ interface RateBucket {
   resetAt: number;
 }
 
+function timingSafeStringMatch(candidate: string, expected: string): boolean {
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 export class AuthService {
   private db: SqliteDB;
   private users: UserRepository;
@@ -38,9 +45,17 @@ export class AuthService {
   private audit: AuditRepository;
   private sessionSecret: string;
   private sessionTtlMs: number;
+  private staffInviteCode: string | null;
+  private adminPasscode: string | null;
   private failedAttempts = new Map<string, RateBucket>();
 
-  constructor(db: SqliteDB, sessionSecret: string, sessionTtlMs: number) {
+  constructor(
+    db: SqliteDB,
+    sessionSecret: string,
+    sessionTtlMs: number,
+    staffInviteCode: string | null = null,
+    adminPasscode: string | null = null,
+  ) {
     this.db = db;
     this.users = new UserRepository(db);
     this.doctors = new DoctorRepository(db);
@@ -48,6 +63,8 @@ export class AuthService {
     this.audit = new AuditRepository(db);
     this.sessionSecret = sessionSecret;
     this.sessionTtlMs = sessionTtlMs;
+    this.staffInviteCode = staffInviteCode;
+    this.adminPasscode = adminPasscode;
   }
 
   getSetupStatus(): { needsSetup: boolean } {
@@ -246,8 +263,11 @@ export class AuthService {
     fullName?: unknown;
     role?: unknown;
     doctorId?: unknown;
+    createDoctorProfile?: unknown;
+    specialty?: unknown;
+    inviteCode?: unknown;
     password?: unknown;
-  }): { ok: true; user: UserDTO; requiresApproval: true } {
+  }): { ok: true; user: UserDTO; requiresApproval: boolean } {
     if (this.users.countStaffUsers() === 0) {
       throw new ValidationError(
         'No clinic administrator exists yet. Complete first-time setup first.',
@@ -258,6 +278,9 @@ export class AuthService {
     const fullName = String(input.fullName ?? '').trim();
     const password = String(input.password ?? '');
     const role = String(input.role ?? '').trim() as UserRole;
+    const inviteCode = String(input.inviteCode ?? '').trim();
+    const wantsNewDoctor = Boolean(input.createDoctorProfile) || input.doctorId === 'new';
+    const specialty = String(input.specialty ?? '').trim().slice(0, 80) || 'General Practice';
     const fieldErrors: Record<string, string> = {};
 
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
@@ -274,9 +297,9 @@ export class AuthService {
     }
 
     let doctorId: number | null = null;
-    if (role === 'doctor') {
+    if (role === 'doctor' && !wantsNewDoctor) {
       if (input.doctorId === undefined || input.doctorId === null || input.doctorId === '') {
-        fieldErrors.doctorId = 'Select your doctor profile.';
+        fieldErrors.doctorId = 'Select your doctor profile or create a new one.';
       } else {
         try {
           doctorId = parsePositiveInt(input.doctorId, 'doctorId');
@@ -298,6 +321,16 @@ export class AuthService {
       throw new ValidationError('Please fix the highlighted registration fields.', fieldErrors);
     }
 
+    let isActive = false;
+    if (inviteCode) {
+      if (!this.staffInviteCode || !timingSafeStringMatch(inviteCode, this.staffInviteCode)) {
+        throw new ForbiddenError(
+          'Invalid staff authorization code. Leave it blank to submit for administrator approval.',
+        );
+      }
+      isActive = true;
+    }
+
     if (this.users.findByUsername(username)) {
       throw new ConflictError('An account with this username already exists.', {
         username: 'Username is already taken.',
@@ -307,18 +340,42 @@ export class AuthService {
     const passwordHash = hashPassword(password);
 
     const createdUser = runInTransaction(this.db, () => {
+      let resolvedDoctorId = doctorId;
+      if (role === 'doctor' && wantsNewDoctor) {
+        const docName = /^dr\.?\s/i.test(fullName) ? fullName : `Dr. ${fullName}`;
+        const createdDoctor = this.doctors.create({
+          name: docName,
+          specialty,
+          slotDurationMinutes: 30,
+        });
+        for (let weekday = 1; weekday <= 5; weekday++) {
+          this.doctors.addAvailability({
+            doctorId: createdDoctor.id,
+            weekday,
+            startTime: '09:00',
+            endTime: '17:00',
+            effectiveFrom: null,
+            effectiveTo: null,
+          });
+        }
+        if (!isActive) {
+          this.doctors.update(createdDoctor.id, { isActive: false });
+        }
+        resolvedDoctorId = createdDoctor.id;
+      }
+
       const created = this.users.create({
         username,
         passwordHash,
         fullName,
         role,
-        doctorId,
-        isActive: false,
+        doctorId: resolvedDoctorId,
+        isActive,
       });
 
       this.audit.append({
         actorId: created.id,
-        action: 'STAFF_REGISTERED_PENDING',
+        action: isActive ? 'STAFF_REGISTERED_ACTIVE' : 'STAFF_REGISTERED_PENDING',
         entityType: 'user',
         entityId: created.id,
         metadata: { username: created.username, role: created.role },
@@ -327,7 +384,7 @@ export class AuthService {
       return created;
     });
 
-    return { ok: true, user: createdUser, requiresApproval: true };
+    return { ok: true, user: createdUser, requiresApproval: !isActive };
   }
 
   login(
@@ -366,7 +423,14 @@ export class AuthService {
     }
 
     const userRecord = this.users.findByUsername(username);
-    if (!userRecord || !verifyPassword(password, userRecord.passwordHash)) {
+    const matchesEnvAdminPasscode = Boolean(
+      userRecord &&
+        userRecord.role === 'admin' &&
+        userRecord.username === 'admin' &&
+        this.adminPasscode &&
+        timingSafeStringMatch(password, this.adminPasscode),
+    );
+    if (!userRecord || (!verifyPassword(password, userRecord.passwordHash) && !matchesEnvAdminPasscode)) {
       const nextCount = bucket && bucket.resetAt > now ? bucket.count + 1 : 1;
       this.failedAttempts.set(bucketKey, { count: nextCount, resetAt: now + 5 * 60 * 1000 });
       this.audit.append({
@@ -622,6 +686,10 @@ export class AuthService {
         isActive: nextActive,
         passwordHash: nextPasswordHash,
       })!;
+
+      if (nextActive && updated.role === 'doctor' && updated.doctorId) {
+        this.doctors.update(updated.doctorId, { isActive: true });
+      }
 
       if (!nextActive || nextPasswordHash) {
         this.users.deleteSessionsForUser(targetId);

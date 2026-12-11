@@ -27,7 +27,9 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
   const [staffRegUsername, setStaffRegUsername] = useState('');
   const [staffRegFullName, setStaffRegFullName] = useState('');
   const [staffRegRole, setStaffRegRole] = useState<'receptionist' | 'doctor'>('receptionist');
-  const [staffRegDoctorId, setStaffRegDoctorId] = useState('');
+  const [staffRegDoctorId, setStaffRegDoctorId] = useState('new');
+  const [staffRegSpecialty, setStaffRegSpecialty] = useState('General Practice');
+  const [staffRegInviteCode, setStaffRegInviteCode] = useState('');
   const [staffRegPassword, setStaffRegPassword] = useState('');
   const [staffRegConfirmPassword, setStaffRegConfirmPassword] = useState('');
   const [doctors, setDoctors] = useState<Array<{ id: number; name: string; specialty: string | null }>>([]);
@@ -56,13 +58,10 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
       .then((res) => {
         if (!cancelled) {
           setDoctors(res.doctors);
-          if (res.doctors[0]) {
-            setStaffRegDoctorId(String(res.doctors[0].id));
-          }
         }
       })
       .catch(() => {
-        // Ignore doctor preload failure; error will appear on submit if needed
+        // Ignore doctor preload failure; user can still create a new doctor profile
       });
     return () => {
       cancelled = true;
@@ -130,7 +129,13 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
       const res = await api.login(staffUsername, staffPassword, 'staff');
       onAuthenticated(res.token, res.user);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to sign in right now.');
+      if (err instanceof ApiClientError && err.status === 403) {
+        setError(
+          `${err.message} Sign in as "admin" to activate pending staff under Staff & Audit, or register with the clinic authorization code.`,
+        );
+      } else {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to sign in right now.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -150,21 +155,35 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
     }
     setSubmitting(true);
     try {
+      const creatingNewDoc = staffRegRole === 'doctor' && staffRegDoctorId === 'new';
       const res = await api.registerStaff({
         username: staffRegUsername.trim(),
         fullName: staffRegFullName.trim(),
         role: staffRegRole,
-        doctorId: staffRegRole === 'doctor' ? Number(staffRegDoctorId) : null,
+        doctorId:
+          staffRegRole === 'doctor' && !creatingNewDoc ? Number(staffRegDoctorId) : null,
+        createDoctorProfile: creatingNewDoc,
+        specialty: creatingNewDoc ? staffRegSpecialty.trim() : undefined,
+        inviteCode: staffRegInviteCode.trim() || undefined,
         password: staffRegPassword,
       });
-      setStaffUsername(res.user.username);
-      setStaffPassword('');
+
       setStaffRegPassword('');
       setStaffRegConfirmPassword('');
-      setStaffMode('login');
-      setNotice(
-        `Staff registration saved for "${res.user.username}". An administrator must activate this account under Staff & Audit before sign in.`,
-      );
+      setStaffRegInviteCode('');
+
+      if (!res.requiresApproval) {
+        setStaffUsername(res.user.username);
+        setStaffPassword('');
+        setStaffMode('login');
+        setNotice(`Staff account "${res.user.username}" is active. Please sign in below.`);
+      } else {
+        setStaffRegUsername('');
+        setStaffRegFullName('');
+        setNotice(
+          `Staff account "${res.user.username}" is saved as Pending Approval. Sign in will return 403 until an Administrator activates it under Staff & Audit.`,
+        );
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         const firstFieldMsg = err.fieldErrors
@@ -374,9 +393,14 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
                   <div>
                     <h2 style={{ marginBottom: '4px' }}>Staff registration</h2>
                     <p className="cc-mute" style={{ fontSize: '0.88rem', margin: 0 }}>
-                      Register as receptionist or doctor; an administrator activates your account before sign in.
+                      Enter the clinic authorization code to activate immediately, or submit for administrator approval.
                     </p>
                   </div>
+                  {notice && (
+                    <div role="status" className="cc-success">
+                      {notice}
+                    </div>
+                  )}
                   {error && (
                     <div role="alert" className="cc-error">
                       {error}
@@ -387,7 +411,7 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
                     <input
                       className="cc-input"
                       required
-                      placeholder="e.g. Ayesha Tariq"
+                      placeholder="e.g. Dr. Nomi Khan"
                       value={staffRegFullName}
                       onChange={(e) => setStaffRegFullName(e.target.value)}
                     />
@@ -399,7 +423,7 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
                         className="cc-input"
                         required
                         autoComplete="username"
-                        placeholder="e.g. ayesha.desk"
+                        placeholder="e.g. nomi.khan"
                         value={staffRegUsername}
                         onChange={(e) => setStaffRegUsername(e.target.value)}
                       />
@@ -419,27 +443,51 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
                     </label>
                   </div>
                   {staffRegRole === 'doctor' && (
-                    <label className="cc-label">
-                      Doctor profile
-                      <select
-                        className="cc-select"
-                        required
-                        value={staffRegDoctorId}
-                        onChange={(e) => setStaffRegDoctorId(e.target.value)}
-                      >
-                        {doctors.length === 0 ? (
-                          <option value="">No active doctor profiles available</option>
-                        ) : (
-                          doctors.map((d) => (
+                    <>
+                      <label className="cc-label">
+                        Doctor profile
+                        <select
+                          className="cc-select"
+                          required
+                          value={staffRegDoctorId}
+                          onChange={(e) => setStaffRegDoctorId(e.target.value)}
+                        >
+                          <option value="new">Create new doctor profile for me</option>
+                          {doctors.map((d) => (
                             <option key={d.id} value={String(d.id)}>
                               {d.name}
                               {d.specialty ? ` (${d.specialty})` : ''}
                             </option>
-                          ))
-                        )}
-                      </select>
-                    </label>
+                          ))}
+                        </select>
+                      </label>
+                      {staffRegDoctorId === 'new' && (
+                        <label className="cc-label">
+                          Specialty
+                          <input
+                            className="cc-input"
+                            placeholder="General Practice"
+                            value={staffRegSpecialty}
+                            onChange={(e) => setStaffRegSpecialty(e.target.value)}
+                          />
+                        </label>
+                      )}
+                    </>
                   )}
+                  <label className="cc-label">
+                    Staff authorization code
+                    <input
+                      className="cc-input"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Clinic invite or admin passcode for immediate login"
+                      value={staffRegInviteCode}
+                      onChange={(e) => setStaffRegInviteCode(e.target.value)}
+                    />
+                    <span className="cc-mute" style={{ fontSize: '0.78rem', fontWeight: 400 }}>
+                      Leave blank to submit for administrator approval (cannot sign in until activated under Staff &amp; Audit).
+                    </span>
+                  </label>
                   <div className="cc-fields" style={{ marginBottom: 0 }}>
                     <label className="cc-label">
                       Password
@@ -530,6 +578,13 @@ export function AuthScreen({ needsSetup, onAuthenticated }: AuthScreenProps) {
                   >
                     New staff member? Register account
                   </button>
+                  {!needsSetup && (
+                    <p className="cc-mute" style={{ fontSize: '0.78rem', margin: 0, lineHeight: 1.45 }}>
+                      Seeded clinic accounts use username <code>admin</code> (or <code>receptionist</code>,{' '}
+                      <code>dr.sara</code>, <code>dr.kamran</code>) with your configured admin passcode. Pending
+                      self-registered staff accounts require activation by <code>admin</code> under Staff &amp; Audit.
+                    </p>
+                  )}
                   {needsSetup && (
                     <button
                       type="button"
