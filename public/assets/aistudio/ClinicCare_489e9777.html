@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClinicCare</title>
+<meta name="claude:search" content="Frontend-only UI for a clinic appointment and patient records system with sample data. Sign in, view a doctor day board, search patients, book or cancel appointments, check schedules, prescriptions and reports. Teal and coral healthcare dashboard.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f1f6f5;--card:#fff;--ink:#132a2f;--mute:#5a7075;--line:#dbe7e5;--brand:#0f6b6c;--on:#fff;--deep:#0c3b43;--soft:#dcefec;--coral:#b84a2e;--coralbg:#fbe8e2;--amber:#8a5a00;--amberbg:#fbefd3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b1b1f;--card:#12262b;--ink:#e5f1ef;--mute:#97b0b3;--line:#23393f;--brand:#52c3b6;--on:#062225;--deep:#08282e;--soft:#173b3c;--coral:#ff9d82;--coralbg:#432720;--amber:#f2c66d;--amberbg:#3d3118}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1b1f;--card:#12262b;--ink:#e5f1ef;--mute:#97b0b3;--line:#23393f;--brand:#52c3b6;--on:#062225;--deep:#08282e;--soft:#173b3c;--coral:#ff9d82;--coralbg:#432720;--amber:#f2c66d;--amberbg:#3d3118}
+*{box-sizing:border-box;margin:0}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{font:15px/1.5 Figtree,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.2}h1{font-size:1.8rem}h2{font-size:1.15rem;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+[hidden]{display:none!important}
+.btn{background:var(--brand);color:var(--on);border:0;border-radius:10px;padding:10px 18px;font-weight:600;cursor:pointer}
+.ghost{background:transparent;color:var(--brand);border:1px solid var(--line);padding:6px 12px}
+label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;font-weight:400}
+#login{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
+.hero{background:var(--deep);color:#eaf6f4;padding:8vw 6vw;display:flex;flex-direction:column;justify-content:center;gap:18px}
+.hero h1{font-size:clamp(2rem,4vw,3.2rem)}
+.hero svg{width:100%;max-width:420px}
+#login form{align-self:center;justify-self:center;width:min(360px,90%);display:grid;gap:16px;padding:32px 0}
+#app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+aside{background:var(--deep);color:#cfe5e2;padding:24px 14px;display:flex;flex-direction:column;gap:4px}
+aside b{font:600 1.35rem Fraunces,Georgia,serif;color:#fff;padding:0 12px 18px}
+aside a,aside button{color:inherit;text-decoration:none;padding:10px 12px;border-radius:10px;background:none;border:0;text-align:left;cursor:pointer}
+aside a[aria-current]{background:#ffffff1c;color:#fff;font-weight:600;box-shadow:inset 3px 0 #ff9d82}
+aside button{margin-top:auto}
+main{padding:28px clamp(16px,3vw,40px);display:grid;gap:20px;align-content:start;min-width:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);padding:0}
+.stats div{padding:18px 20px;border-left:1px solid var(--line)}.stats div:first-child{border:0}
+.stats strong{display:block;font:600 2rem Fraunces,Georgia,serif;color:var(--brand)}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:520px}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;font-size:.85rem}
+.tag{border-radius:99px;padding:3px 10px;font-size:.8rem;font-weight:600;background:var(--soft);color:var(--brand);white-space:nowrap}
+.Pending,.Scheduled{background:var(--amberbg);color:var(--amber)}.Cancelled{background:var(--coralbg);color:var(--coral)}
+.board{min-width:620px}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:center;margin-top:8px}
+.track{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;height:48px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12.5%)}
+.slot{grid-row:1;background:var(--soft);border-left:4px solid var(--brand);border-radius:8px;padding:4px 8px;font-size:.8rem;overflow:hidden;white-space:nowrap}
+.slot.new{background:var(--coralbg);border-color:var(--coral)}
+.hours{display:grid;grid-template-columns:repeat(8,1fr);margin-left:110px;color:var(--mute);font-size:.8rem}
+.list{list-style:none;padding:0}.list li{padding:10px 0;border-bottom:1px solid var(--line)}.list small{display:block;color:var(--mute)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.week{display:grid;grid-template-columns:130px repeat(5,1fr);gap:6px;min-width:620px;align-items:center}
+.week span{background:var(--soft);border-radius:8px;padding:8px;text-align:center;font-size:.85rem}.week .off{background:var(--coralbg);color:var(--coral)}
+.bar{height:10px;border-radius:9px;background:var(--brand);margin:5px 0 14px}
+dialog{margin:auto;border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(460px,92vw)}
+dialog::backdrop{background:#04151899}
+dialog form{display:grid;gap:12px}
+#toast{position:fixed;right:16px;bottom:0;margin-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px}
+@media(max-width:800px){#login,#app,.two{grid-template-columns:minmax(0,1fr)}#app{align-content:start}aside{flex-direction:row;overflow-x:auto;padding:10px;white-space:nowrap}aside b{display:none}aside button{margin:0}.stats{grid-template-columns:1fr 1fr}.stats div{border:0}.hero{padding:40px 24px}.hero svg{display:none}}
+</style>
+</head>
+<body>
+<section id="login">
+  <div class="hero">
+    <h1>ClinicCare</h1>
+    <p>Patients, doctors and appointments in one calm workspace.</p>
+    <svg viewBox="0 0 420 90" fill="none" aria-hidden="true"><path d="M0 50H120l18-30 26 60 24-48 14 18H420" stroke="#ff9d82" stroke-width="3" stroke-linejoin="round"/></svg>
+  </div>
+  <form id="signin">
+    <h2>Staff sign in</h2>
+    <label>Username<input required value="reception"></label>
+    <label>Password<input type="password" required value="demo1234"></label>
+    <button class="btn">Sign in</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <aside>
+    <b>ClinicCare</b>
+    <a href="#dashboard">Dashboard</a><a href="#patients">Patients</a><a href="#appointments">Appointments</a><a href="#doctors">Doctor schedules</a><a href="#prescriptions">Prescriptions</a><a href="#reports">Reports</a>
+    <button id="out">Sign out</button>
+  </aside>
+  <main>
+    <header><h1 id="title"></h1><button class="btn" data-open="book">Book appointment</button></header>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="book"><form method="dialog">
+  <h2>Book appointment</h2>
+  <label>Patient<select name="p"></select></label>
+  <label>Doctor<select name="d"></select></label>
+  <label>Date<input type="date" name="date" required></label>
+  <label>Time<select name="t"><option>09:00</option><option>11:30</option><option>14:00</option><option>15:30</option></select></label>
+  <label>Reason<input name="r" required></label>
+  <button class="btn">Book appointment</button><button class="btn ghost" value="x" formnovalidate>Close</button>
+</form></dialog>
+<dialog id="patient"><form method="dialog">
+  <h2>Add patient</h2>
+  <label>Full name<input name="n" required></label>
+  <label>Phone<input name="ph" type="tel" required pattern="[0-9+ \-]{7,}"></label>
+  <label>Email (optional)<input name="e" type="email"></label>
+  <button class="btn">Add patient</button><button class="btn ghost" value="x" formnovalidate>Close</button>
+</form></dialog>
+<dialog id="cancel"><form method="dialog">
+  <h2>Cancel appointment</h2>
+  <label>Reason<textarea name="why" required></textarea></label>
+  <button class="btn">Cancel appointment</button><button class="btn ghost" value="x" formnovalidate>Keep it</button>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const docs=[['Dr. Sana','General medicine'],['Dr. Bilal','Pediatrics'],['Dr. Hina','Dermatology']];
+const pts=[['P-101','Ali Raza','0300 0000001'],['P-102','Ayesha Khan','0300 0000002'],['P-103','Usman Tariq','0300 0000003'],['P-104','Maryam Noor','0300 0000004']];
+const appts=[['09:00','Ali Raza',0,'Fever','Confirmed'],['10:00','Ayesha Khan',1,'Checkup','Scheduled'],['11:00','Usman Tariq',2,'Skin rash','Confirmed'],['14:00','Maryam Noor',0,'Follow-up','Scheduled']];
+let cancelAt=0;
+const tag=s=>`<span class="tag ${s}">${s}</span>`;
+const table=(h,r)=>`<div class="scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.join('')||`<tr><td colspan="${h.length}">Nothing found. Try another search.</td></tr>`}</tbody></table></div>`;
+const apTable=today=>table(['Time','Patient','Doctor','Reason','Status',''],appts.map((a,i)=>today&&a[5]?'':`<tr><td>${a[5]?esc(a[5])+' ':''}${a[0]}</td><td>${esc(a[1])}</td><td>${docs[a[2]][0]}</td><td>${esc(a[3])}</td><td>${tag(a[4])}</td><td>${a[4]=='Cancelled'?'':`<button class="btn ghost" data-cancel="${i}">Cancel</button>`}</td></tr>`));
+const ptTable=q=>table(['ID','Name','Phone'],pts.filter(p=>p.join(' ').toLowerCase().includes(q.toLowerCase())).map(p=>`<tr>${p.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`));
+const board=()=>`<div class="scroll"><div class="board"><div class="hours">${[9,10,11,12,13,14,15,16].map(h=>`<span>${h}:00</span>`).join('')}</div>${docs.map((d,i)=>`<div class="row"><b>${d[0]}</b><div class="track">${appts.filter(a=>a[2]==i&&a[4]!='Cancelled'&&!a[5]).map(a=>`<div class="slot ${a[4]=='Scheduled'?'new':''}" style="grid-column:${parseInt(a[0])-8}">${esc(a[1])}<br>${a[0]}</div>`).join('')}</div></div>`).join('')}</div></div>`;
+const views={
+dashboard:['Today at the clinic',()=>`<div style="display:grid;gap:20px"><div class="card stats">${[[appts.filter(a=>a[4]!='Cancelled'&&!a[5]).length,'Appointments today'],[appts.filter(a=>a[4]=='Scheduled'&&!a[5]).length,'Awaiting confirmation'],[pts.length,'Patients'],[docs.length,'Active doctors']].map(s=>`<div><strong>${s[0]}</strong>${s[1]}</div>`).join('')}</div><div class="card"><h2>Day board</h2>${board()}</div><div class="two"><div class="card"><h2>Today’s appointments</h2>${apTable(true)}</div><div class="card"><h2>Reminders</h2><ul class="list"><li>Confirm Ayesha Khan<small>10:00 with Dr. Bilal</small></li><li>Confirm Maryam Noor<small>14:00 with Dr. Sana</small></li></ul></div></div></div>`],
+patients:['Patients',()=>`<div class="card"><header><input id="q" placeholder="Search by name, ID or phone" aria-label="Search patients" style="max-width:320px"><button class="btn ghost" data-open="patient">Add patient</button></header><div id="list">${ptTable('')}</div></div>`],
+appointments:['Appointments',()=>`<div class="card">${apTable()}</div>`],
+doctors:['Doctor schedules',()=>`<div class="card scroll"><div class="week"><b></b>${['Mon','Tue','Wed','Thu','Fri'].map(d=>`<b>${d}</b>`).join('')}${docs.map((d,i)=>`<div><b>${d[0]}</b><br><small>${d[1]}</small></div>${[0,1,2,3,4].map(x=>x==i+2?'<span class="off">Leave</span>':'<span>9 to 5</span>').join('')}`).join('')}</div></div>`],
+prescriptions:['Prescriptions',()=>`<div class="two"><form class="card" id="rx"><h2>New prescription</h2><div class="fields"><label>Appointment<select>${appts.map(a=>`<option>${a[0]} ${esc(a[1])}</option>`).join('')}</select></label><label>Medication<input required></label><label>Dosage<input required></label><label>Frequency<input required></label><label>Duration<input required></label></div><label>Notes<textarea></textarea></label><br><button class="btn">Save prescription</button></form><div class="card"><h2>Saved</h2><ul class="list"><li>Sample medicine A<small>Ali Raza, twice daily, 5 days</small></li></ul></div></div>`],
+reports:['Reports',()=>`<div class="card"><h2>Doctor workload today</h2>${docs.map((d,i)=>{const n=appts.filter(a=>a[2]==i&&a[4]!='Cancelled'&&!a[5]).length;return `${d[0]}: ${n}<div class="bar" style="width:${n*30}%"></div>`}).join('')}<p>Cancelled: ${appts.filter(a=>a[4]=='Cancelled').length}</p></div>`]};
+let signed=false;
+function render(){const k=views[location.hash.slice(1)]?location.hash.slice(1):'dashboard';$('#title').textContent=views[k][0];$('#view').innerHTML=views[k][1]();document.querySelectorAll('aside a').forEach(a=>a.toggleAttribute('aria-current',a.hash=='#'+k));$('#login').hidden=signed;$('#app').hidden=!signed}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;setTimeout(()=>t.hidden=true,2500)}
+$('#signin').onsubmit=e=>{e.preventDefault();signed=true;render()};
+$('#out').onclick=()=>{signed=false;render()};
+onhashchange=render;
+document.addEventListener('input',e=>{if(e.target.id=='q')$('#list').innerHTML=ptTable(e.target.value)});
+document.addEventListener('submit',e=>{if(e.target.id=='rx'){e.preventDefault();e.target.reset();toast('Prescription saved (demo only)')}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-open],[data-cancel]');if(!b)return;const id=b.dataset.open||'cancel';if(b.dataset.cancel)cancelAt=+b.dataset.cancel;const d=$('#'+id);d.querySelector('form').reset();d.returnValue='';if(id=='book'){const f=d.querySelector('form');f.p.innerHTML=pts.map(p=>`<option>${esc(p[1])}</option>`).join('');f.d.innerHTML=docs.map((x,i)=>`<option value="${i}">${x[0]}</option>`).join('')}d.showModal()});
+document.querySelectorAll('dialog form').forEach(f=>f.addEventListener('submit',e=>{if(e.submitter&&e.submitter.value=='x')return;const id=f.parentElement.id;
+if(id=='book'){const later=f.date.value!=new Date().toLocaleDateString('en-CA');appts.push([f.t.value,f.p.value,+f.d.value,f.r.value,'Scheduled',later?f.date.value:'']);toast(later?'Appointment booked for '+f.date.value:'Appointment booked')}
+if(id=='patient'){pts.push(['P-'+(101+pts.length),f.n.value,f.ph.value]);toast('Patient added')}
+if(id=='cancel'){appts[cancelAt][4]='Cancelled';toast('Appointment cancelled')}
+render()}));
+render();
+</script>
+</body>
+</html>

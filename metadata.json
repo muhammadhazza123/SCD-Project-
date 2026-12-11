@@ -1,0 +1,6 @@
+{
+  "name": "ClinicCare — Clinic Appointment and Patient Records System",
+  "description": "Web-based clinic administration system for staff authentication, role-based access, patient and doctor records, availability scheduling, conflict-checked appointment booking, prescription records, in-app reminders, operational reports, and audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
